@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ElderGuard AI — Circuit Diagram</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Segoe UI',sans-serif; background:#1a1a2e; color:#fff; padding:20px; }
+h1 { text-align:center; margin-bottom:5px; color:#00d4ff; }
+h2 { text-align:center; margin-bottom:20px; color:#888; font-size:14px; }
+.container { display:flex; gap:30px; justify-content:center; flex-wrap:wrap; }
+.board { position:relative; }
+.board h3 { text-align:center; margin-bottom:10px; color:#ffd700; }
+
+/* Raspberry Pi */
+.pi { background:#1b5e20; border-radius:8px; padding:15px; width:320px; border:2px solid #4caf50; }
+.pi-header { display:grid; grid-template-columns:1fr 1fr; gap:2px; margin-top:10px; }
+.pin { display:flex; align-items:center; font-size:11px; padding:3px 5px; border-radius:3px; }
+.pin.used { background:rgba(255,255,255,0.15); font-weight:bold; }
+.pin .dot { width:10px; height:10px; border-radius:50%; margin-right:5px; flex-shrink:0; }
+.pin.left { flex-direction:row-reverse; text-align:right; }
+.pin.left .dot { margin-right:0; margin-left:5px; }
+
+/* Breadboard */
+.breadboard { background:#e8e0d0; border-radius:8px; padding:15px; width:500px; border:2px solid #999; }
+.breadboard h3 { color:#333; }
+.bb-row { display:flex; align-items:center; margin:2px 0; }
+.bb-label { width:25px; font-size:10px; color:#666; text-align:center; }
+.bb-holes { display:flex; gap:1px; }
+.bb-hole { width:12px; height:12px; background:#d0c8b8; border:1px solid #b0a898; border-radius:2px; font-size:6px; text-align:center; line-height:12px; }
+.bb-hole.occupied { border:2px solid; }
+.bb-gap { width:12px; height:12px; }
+.rail { display:flex; gap:1px; margin:5px 0; padding:3px; border-radius:3px; }
+.rail.pos { background:rgba(255,0,0,0.15); border:1px solid #f44336; }
+.rail.neg { background:rgba(0,100,255,0.15); border:1px solid #2196f3; }
+.rail-label { font-size:11px; font-weight:bold; width:25px; text-align:center; }
+.rail-hole { width:12px; height:12px; background:#d0c8b8; border:1px solid #b0a898; border-radius:2px; }
+
+/* Components on breadboard */
+.component { margin:8px 0; padding:8px 12px; border-radius:6px; border-left:4px solid; }
+.component .name { font-weight:bold; font-size:13px; }
+.component .pins { font-size:11px; color:#ccc; margin-top:3px; }
+.component .pos { color:#333; font-size:11px; }
+
+/* Wire list */
+.wires { background:#16213e; border-radius:8px; padding:15px; width:400px; }
+.wires h3 { color:#ffd700; margin-bottom:10px; }
+.wire { display:flex; align-items:center; padding:6px 8px; margin:3px 0; border-radius:4px; background:rgba(255,255,255,0.05); font-size:12px; }
+.wire .color-dot { width:14px; height:14px; border-radius:50%; margin-right:8px; flex-shrink:0; border:1px solid rgba(255,255,255,0.3); }
+.wire .from-to { flex:1; }
+.wire .arrow { margin:0 5px; color:#666; }
+
+/* Component cards */
+.comp-card { background:rgba(255,255,255,0.08); border-radius:8px; padding:12px; margin:6px 0; border-left:4px solid #00d4ff; }
+.comp-card .title { font-weight:bold; color:#00d4ff; font-size:13px; }
+.comp-card .detail { font-size:11px; color:#aaa; margin-top:4px; }
+.comp-card table { width:100%; margin-top:6px; font-size:11px; }
+.comp-card td { padding:2px 4px; }
+.comp-card .pin-name { color:#ffd700; font-weight:bold; }
+.comp-card .dest { color:#4fc3f7; }
+.comp-card .wire-color { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+
+.warning { background:rgba(255,152,0,0.2); border:1px solid #ff9800; border-radius:6px; padding:8px; margin:10px 0; font-size:11px; color:#ffb74d; }
+.success { background:rgba(76,175,80,0.2); border:1px solid #4caf50; border-radius:6px; padding:8px; margin:10px 0; font-size:11px; color:#81c784; }
+
+.print-btn { display:block; margin:20px auto; padding:12px 30px; background:#00d4ff; color:#000; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer; }
+.print-btn:hover { background:#00b8d4; }
+
+@media print {
+  body { background:#fff; color:#000; }
+  .print-btn { display:none; }
+  .wires, .comp-card { background:#f5f5f5; border:1px solid #ddd; }
+  .comp-card .detail, .comp-card .dest, .wire .from-to { color:#333; }
+}
+</style>
+</head>
+<body>
+
+<h1>🔌 ElderGuard AI — Circuit Diagram</h1>
+<h2>Raspberry Pi 5 + BH1750 + V182 + MQ-135 + Buzzer + LED + SOS Button</h2>
+
+<button class="print-btn" onclick="window.print()">🖨️ Print This Page</button>
+
+<div class="container">
+
+<!-- RASPBERRY PI PINS -->
+<div class="board">
+<h3>🟢 Raspberry Pi 5 — GPIO Pins Used</h3>
+<div class="pi">
+<div class="pi-header">
+<div class="pin used left"><div class="dot" style="background:#f44336"></div>Pin 1 — 3.3V → (+) rail</div>
+<div class="pin">Pin 2 — 5V<div class="dot" style="background:#555"></div></div>
+
+<div class="pin used left"><div class="dot" style="background:#2196f3"></div>Pin 3 — SDA → BH1750</div>
+<div class="pin used"><div class="dot" style="background:#f44336"></div>Pin 4 — 5V → MQ-135 VCC</div>
+
+<div class="pin used left"><div class="dot" style="background:#ffeb3b"></div>Pin 5 — SCL → BH1750</div>
+<div class="pin used"><div class="dot" style="background:#000"></div>Pin 6 — GND → (-) rail</div>
+
+<div class="pin used left"><div class="dot" style="background:#4caf50"></div>Pin 7 — GPIO4 → V182 OUT</div>
+<div class="pin">Pin 8<div class="dot" style="background:#555"></div></div>
+
+<div class="pin left">Pin 9<div class="dot" style="background:#555"></div></div>
+<div class="pin">Pin 10<div class="dot" style="background:#555"></div></div>
+
+<div class="pin used left"><div class="dot" style="background:#fff"></div>Pin 11 — GPIO17 → MQ DOUT</div>
+<div class="pin used"><div class="dot" style="background:#ff9800"></div>Pin 12 — GPIO18 → Buzzer</div>
+
+<div class="pin used left"><div class="dot" style="background:#9c27b0"></div>Pin 13 — GPIO27 → SOS Btn</div>
+<div class="pin">Pin 14 — GND<div class="dot" style="background:#555"></div></div>
+
+<div class="pin used left"><div class="dot" style="background:#9e9e9e"></div>Pin 15 — GPIO22 → LED</div>
+<div class="pin">Pin 16<div class="dot" style="background:#555"></div></div>
+
+<div class="pin left">Pin 17-39 (not used)<div class="dot" style="background:#333"></div></div>
+<div class="pin">Pin 18-40 (not used)<div class="dot" style="background:#333"></div></div>
+</div>
+</div>
+</div>
+
+<!-- WIRE LIST -->
+<div class="wires">
+<h3>🔌 All Wires (Pi → Breadboard)</h3>
+
+<div class="wire"><div class="color-dot" style="background:#f44336"></div><div class="from-to">Pi Pin 1 (3.3V) <span class="arrow">→</span> (+) power rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">Pi Pin 6 (GND) <span class="arrow">→</span> (-) ground rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#2196f3"></div><div class="from-to">Pi Pin 3 (SDA) <span class="arrow">→</span> BH1750 SDA pin</div></div>
+<div class="wire"><div class="color-dot" style="background:#ffeb3b"></div><div class="from-to">Pi Pin 5 (SCL) <span class="arrow">→</span> BH1750 SCL pin</div></div>
+<div class="wire"><div class="color-dot" style="background:#4caf50"></div><div class="from-to">Pi Pin 7 (GPIO4) <span class="arrow">→</span> V182 OUT pin</div></div>
+<div class="wire"><div class="color-dot" style="background:#f44336"></div><div class="from-to">Pi Pin 4 (5V) <span class="arrow">→</span> MQ-135 VCC ⚠️</div></div>
+<div class="wire"><div class="color-dot" style="background:#eee"></div><div class="from-to">Pi Pin 11 (GPIO17) <span class="arrow">→</span> MQ-135 DOUT</div></div>
+<div class="wire"><div class="color-dot" style="background:#ff9800"></div><div class="from-to">Pi Pin 12 (GPIO18) <span class="arrow">→</span> Buzzer (+)</div></div>
+<div class="wire"><div class="color-dot" style="background:#9c27b0"></div><div class="from-to">Pi Pin 13 (GPIO27) <span class="arrow">→</span> SOS Button</div></div>
+<div class="wire"><div class="color-dot" style="background:#9e9e9e"></div><div class="from-to">Pi Pin 15 (GPIO22) <span class="arrow">→</span> 220Ω → LED</div></div>
+
+<div class="warning">⚠️ MQ-135 VCC must use 5V (Pin 4), NOT 3.3V!</div>
+<div class="warning">⚠️ LED must have 220Ω resistor between Pi wire and long leg!</div>
+<div class="success">✅ USB Webcam → plug into any Pi USB port</div>
+
+<h3 style="margin-top:15px">🔗 Short Wires (on breadboard only)</h3>
+<div class="wire"><div class="color-dot" style="background:#f44336"></div><div class="from-to">BH1750 VCC <span class="arrow">→</span> (+) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">BH1750 GND <span class="arrow">→</span> (-) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">BH1750 ADDR <span class="arrow">→</span> (-) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#f44336"></div><div class="from-to">V182 (+) <span class="arrow">→</span> (+) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">V182 (-) <span class="arrow">→</span> (-) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">MQ-135 GND <span class="arrow">→</span> (-) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">Buzzer (-) <span class="arrow">→</span> (-) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">LED short leg <span class="arrow">→</span> (-) rail</div></div>
+<div class="wire"><div class="color-dot" style="background:#000;border:1px solid #fff"></div><div class="from-to">SOS Button other leg <span class="arrow">→</span> (-) rail</div></div>
+</div>
+</div>
+
+<!-- BREADBOARD LAYOUT -->
+<div style="width:100%;margin-top:20px;">
+<h3 style="text-align:center;color:#ffd700;margin-bottom:15px">📟 Breadboard Layout (Your actual setup, left to right)</h3>
+<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+
+<div class="comp-card" style="border-color:#2196f3;width:200px">
+<div class="title">📡 BH1750 (Light)</div>
+<div class="detail">Columns 3-7, Row a</div>
+<table>
+<tr><td class="pin-name">a3 = VCC</td><td class="dest">→ (+) rail</td></tr>
+<tr><td class="pin-name">a4 = GND</td><td class="dest">→ (-) rail</td></tr>
+<tr><td class="pin-name">a5 = SCL</td><td class="dest">→ Pi Pin 5 🟡</td></tr>
+<tr><td class="pin-name">a6 = SDA</td><td class="dest">→ Pi Pin 3 🔵</td></tr>
+<tr><td class="pin-name">a7 = ADDR</td><td class="dest">→ (-) rail</td></tr>
+</table>
+</div>
+
+<div class="comp-card" style="border-color:#ff5722;width:200px">
+<div class="title">💨 MQ-135 (Air)</div>
+<div class="detail">Columns 9-12, Row a</div>
+<table>
+<tr><td class="pin-name">a9 = VCC</td><td class="dest">→ Pi Pin 4 (5V!) 🔴</td></tr>
+<tr><td class="pin-name">a10 = GND</td><td class="dest">→ (-) rail</td></tr>
+<tr><td class="pin-name">a11 = DOUT</td><td class="dest">→ Pi Pin 11 ⚪</td></tr>
+<tr><td class="pin-name">a12 = AOUT</td><td class="dest">→ not connected</td></tr>
+</table>
+</div>
+
+<div class="comp-card" style="border-color:#ff9800;width:200px">
+<div class="title">🔔 Buzzer (TMB12A12)</div>
+<div class="detail">Columns 14-15, Row a</div>
+<table>
+<tr><td class="pin-name">a14 = (+)</td><td class="dest">→ Pi Pin 12 🟠</td></tr>
+<tr><td class="pin-name">a15 = (-)</td><td class="dest">→ (-) rail</td></tr>
+</table>
+</div>
+
+<div class="comp-card" style="border-color:#4caf50;width:200px">
+<div class="title">🌡️ V182 (Temp)</div>
+<div class="detail">Columns 17-19, Row a</div>
+<table>
+<tr><td class="pin-name">a17 = (+)</td><td class="dest">→ (+) rail</td></tr>
+<tr><td class="pin-name">a18 = OUT</td><td class="dest">→ Pi Pin 7 🟢</td></tr>
+<tr><td class="pin-name">a19 = (-)</td><td class="dest">→ (-) rail</td></tr>
+</table>
+</div>
+
+<div class="comp-card" style="border-color:#9e9e9e;width:200px">
+<div class="title">💡 LED + 220Ω Resistor</div>
+<div class="detail">Columns 21-22, Row a</div>
+<table>
+<tr><td class="pin-name">a21 = long(+)</td><td class="dest">→ 220Ω → Pi Pin 15 🔘</td></tr>
+<tr><td class="pin-name">a22 = short(-)</td><td class="dest">→ (-) rail</td></tr>
+</table>
+</div>
+
+<div class="comp-card" style="border-color:#9c27b0;width:200px">
+<div class="title">🆘 SOS Button</div>
+<div class="detail">Column 24, across gap</div>
+<table>
+<tr><td class="pin-name">e24 = Leg A</td><td class="dest">→ Pi Pin 13 🟣</td></tr>
+<tr><td class="pin-name">f24 = Leg B</td><td class="dest">→ (-) rail</td></tr>
+</table>
+</div>
+
+</div>
+</div>
+
+<button class="print-btn" onclick="window.print()">🖨️ Print This Page</button>
+
+</body>
+</html>

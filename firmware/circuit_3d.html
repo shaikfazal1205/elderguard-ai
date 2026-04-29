@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>ElderGuard 3D Circuit</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#0a0a1a;overflow:hidden;font-family:'Segoe UI',sans-serif}
+canvas{display:block}
+#ui{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,0.85);padding:12px;display:flex;align-items:center;gap:12px;z-index:10}
+#ui button{padding:8px 18px;border:none;border-radius:6px;font-size:14px;cursor:pointer;font-weight:bold}
+#prevB{background:#30363d;color:#fff}#nextB{background:#238636;color:#fff}
+#stepInfo{color:#ffd700;font-size:14px;flex:1}
+#stepDesc{color:#c9d1d9;font-size:12px;margin-top:4px}
+#hud{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#00d4ff;background:rgba(0,0,0,0.7);padding:8px 20px;border-radius:15px;font-size:13px;z-index:10}
+#legend{position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.8);padding:10px;border-radius:8px;font-size:11px;color:#ccc;z-index:10;max-height:50vh;overflow-y:auto}
+.lg{display:flex;align-items:center;margin:3px 0}.lg .d{width:8px;height:8px;border-radius:50%;margin-right:6px}
+</style></head><body>
+<div id="hud">🔌 Drag to rotate • Scroll to zoom • Click Next to build</div>
+<div id="legend">
+<div class="lg"><div class="d" style="background:#f44"></div>RED = Power (3.3V/5V)</div>
+<div class="lg"><div class="d" style="background:#222;border:1px solid #fff"></div>BLACK = Ground</div>
+<div class="lg"><div class="d" style="background:#44f"></div>BLUE = SDA (Pin 3→BH1750)</div>
+<div class="lg"><div class="d" style="background:#ff0"></div>YELLOW = SCL (Pin 5→BH1750)</div>
+<div class="lg"><div class="d" style="background:#4f4"></div>GREEN = GPIO4 (Pin 7→V182)</div>
+<div class="lg"><div class="d" style="background:#eee"></div>WHITE = GPIO17 (Pin 11→MQ)</div>
+<div class="lg"><div class="d" style="background:#f80"></div>ORANGE = GPIO18 (Pin 12→Buz)</div>
+<div class="lg"><div class="d" style="background:#a4f"></div>PURPLE = GPIO27 (Pin 13→SOS)</div>
+<div class="lg"><div class="d" style="background:#999"></div>GRAY = GPIO22 (Pin 15→LED)</div>
+</div>
+<div id="ui">
+<button id="prevB" onclick="prev()">← Prev</button>
+<div id="stepInfo">Step 0/19 — <span id="stepTitle">Click Next to start</span><div id="stepDesc">Each step adds one component or wire. Match it on your real breadboard!</div></div>
+<button id="nextB" onclick="next()">Next →</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0a1a);
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,18,22);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+const ctrl=new THREE.OrbitControls(camera,renderer.domElement);
+ctrl.enableDamping=true;ctrl.target.set(0,0.5,0);
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(8,12,6);dl.castShadow=true;scene.add(dl);
+
+// Materials
+const matBB=new THREE.MeshPhongMaterial({color:0xe8dfc8});
+const matHole=new THREE.MeshPhongMaterial({color:0x888});
+const matPi=new THREE.MeshPhongMaterial({color:0x1a6b1a});
+const matGold=new THREE.MeshPhongMaterial({color:0xdaa520});
+
+// BREADBOARD - real proportions: 16.5cm x 5.5cm
+const bbW=16.5,bbD=5.5,bbH=0.35;
+const bb=new THREE.Mesh(new THREE.BoxGeometry(bbW,bbH,bbD),matBB);
+bb.position.set(0,bbH/2,0);bb.receiveShadow=true;scene.add(bb);
+
+// Breadboard holes - 60 columns, rows a-j
+const holeG=new THREE.CylinderGeometry(0.04,0.04,0.1,8);
+const colSpacing=0.25,rowSpacing=0.25,startX=-7.5,startZ=-2.2;
+const labels=[];
+
+function makeLabel(txt,x,y,z,color,size){
+  const c=document.createElement('canvas');c.width=128;c.height=32;
+  const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.font=`bold ${size||14}px sans-serif`;
+  ctx.textAlign='center';ctx.fillText(txt,64,22);
+  const t=new THREE.CanvasTexture(c);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t}));
+  s.position.set(x,y,z);s.scale.set(1,0.25,1);s.visible=false;scene.add(s);return s;
+}
+
+// Column numbers along top
+for(let c=1;c<=30;c++){
+  const x=startX+c*colSpacing;
+  const lbl=makeLabel(c,x,0.7,startZ-0.3,'#aa8');lbl.visible=true;lbl.scale.set(0.5,0.15,1);
+}
+// Row letters
+const rowLetters='abcde';const rowLetters2='fghij';
+for(let r=0;r<5;r++){
+  const z=startZ+r*rowSpacing;
+  const l1=makeLabel(rowLetters[r],startX-0.2,0.7,z,'#aa8');l1.visible=true;l1.scale.set(0.4,0.15,1);
+}
+for(let r=0;r<5;r++){
+  const z=startZ+1.8+r*rowSpacing;
+  const l2=makeLabel(rowLetters2[r],startX-0.2,0.7,z,'#aa8');l2.visible=true;l2.scale.set(0.4,0.15,1);
+}
+
+// Power rails
+const railG=new THREE.BoxGeometry(bbW-1,0.08,0.2);
+const posRail=new THREE.Mesh(railG,new THREE.MeshPhongMaterial({color:0xff3333}));
+posRail.position.set(0,bbH+0.04,-2.5);scene.add(posRail);
+const negRail=new THREE.Mesh(railG,new THREE.MeshPhongMaterial({color:0x3333ff}));
+negRail.position.set(0,bbH+0.04,-2.2);scene.add(negRail);
+makeLabel('(+) POWER RAIL',0,0.9,-2.5,'#ff4444').visible=true;
+makeLabel('(-) GROUND RAIL',0,0.9,-2.2,'#4488ff').visible=true;
+
+// RASPBERRY PI 5
+const piW=8.5,piD=5.6,piH=0.2;
+const pi=new THREE.Mesh(new THREE.BoxGeometry(piW,piH,piD),matPi);
+pi.position.set(-2,piH/2,-6);pi.receiveShadow=true;scene.add(pi);
+makeLabel('RASPBERRY PI 5',-2,1.5,-6,'#44ff44',18).visible=true;
+
+// Pi GPIO pins (2x20)
+const piPinPos={};
+for(let i=0;i<20;i++){
+  const x=-5.5+i*0.3;
+  [0,1].forEach(row=>{
+    const z=-6.3-row*0.3;const pinN=row===0?(i*2+1):(i*2+2);
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.4,6),matGold);
+    p.position.set(x,0.4,z);scene.add(p);
+    piPinPos[pinN]={x,y:0.5,z};
+  });
+}
+// Pi pin labels
+const usedPins={1:'3.3V',3:'SDA',4:'5V',5:'SCL',6:'GND',7:'GPIO4',11:'GPIO17',12:'GPIO18',13:'GPIO27',15:'GPIO22'};
+Object.entries(usedPins).forEach(([n,name])=>{
+  const p=piPinPos[n];if(p){const l=makeLabel(`${n}:${name}`,p.x,1,p.z,'#ffdd44',12);l.visible=true;l.scale.set(0.6,0.15,1);}
+});
+
+// Component + wire tracking
+const allObjects=[];let step=0;
+
+function addComponent(id,x,y,z,w,h,d,color,name){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshPhongMaterial({color,transparent:true,opacity:0.9}));
+  m.position.set(x,y,z);m.castShadow=true;m.visible=false;scene.add(m);
+  const lbl=makeLabel(name,x,y+h/2+0.5,z,'#ffd700',16);
+  return{mesh:m,label:lbl,id};
+}
+function addCylinder(id,x,y,z,r,h,color,name){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,16),new THREE.MeshPhongMaterial({color}));
+  m.position.set(x,y,z);m.castShadow=true;m.visible=false;scene.add(m);
+  const lbl=makeLabel(name,x,y+h/2+0.5,z,'#ffd700',16);
+  return{mesh:m,label:lbl,id};
+}
+function cx(col){return startX+col*colSpacing}
+function rz(row){return row<5?startZ+row*rowSpacing:startZ+1.8+(row-5)*rowSpacing}
+
+// Components
+const comps={
+  bh1750:addComponent('bh1750',cx(5),bbH+0.2,rz(0),1.4,0.25,0.5,0x2244cc,'BH1750 (a3-a7)'),
+  mq135:addComponent('mq135',cx(10.5),bbH+0.2,rz(0),1.2,0.25,0.5,0x2255aa,'MQ-135 (a9-a12)'),
+  mq_cyl:addCylinder('mq_cyl',cx(10.5),bbH+0.6,rz(0),0.35,0.5,0xaaaaaa,''),
+  buzzer:addCylinder('buzzer',cx(14.5),bbH+0.35,rz(0),0.3,0.4,0x222222,'BUZZER (a14-15)'),
+  v182:addComponent('v182',cx(18),bbH+0.2,rz(0),0.9,0.2,0.4,0x228822,'V182 (a17-19)'),
+  led_body:addCylinder('led',cx(21.5),bbH+0.35,rz(0),0.12,0.4,0xff2222,'LED (a21-22)'),
+  resistor:addComponent('resistor',cx(22),bbH+0.15,rz(2),0.7,0.1,0.1,0xddaa55,'220Ω resistor'),
+  button:addComponent('button',cx(24),bbH+0.2,rz(3),0.4,0.25,0.5,0x444444,'SOS BTN (e24,f24)')
+};
+// Button red cap
+const btnCap=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.2),new THREE.MeshPhongMaterial({color:0xff0000}));
+btnCap.position.set(cx(24),bbH+0.38,rz(3));btnCap.visible=false;scene.add(btnCap);
+
+// Pin labels for each component
+const pinLabels={
+  bh1750:[makeLabel('VCC',cx(3),bbH+0.7,rz(1),'#aaa',10),makeLabel('GND',cx(4),bbH+0.7,rz(1),'#aaa',10),makeLabel('SCL',cx(5),bbH+0.7,rz(1),'#aaa',10),makeLabel('SDA',cx(6),bbH+0.7,rz(1),'#aaa',10),makeLabel('ADDR',cx(7),bbH+0.7,rz(1),'#aaa',10)],
+  mq135:[makeLabel('VCC',cx(9),bbH+0.7,rz(1),'#aaa',10),makeLabel('GND',cx(10),bbH+0.7,rz(1),'#aaa',10),makeLabel('DOUT',cx(11),bbH+0.7,rz(1),'#aaa',10),makeLabel('AOUT',cx(12),bbH+0.7,rz(1),'#aaa',10)],
+  buzzer:[makeLabel('(+)',cx(14),bbH+0.7,rz(1),'#aaa',10),makeLabel('(-)',cx(15),bbH+0.7,rz(1),'#aaa',10)],
+  v182:[makeLabel('(+)',cx(17),bbH+0.7,rz(1),'#aaa',10),makeLabel('OUT',cx(18),bbH+0.7,rz(1),'#aaa',10),makeLabel('(-)',cx(19),bbH+0.7,rz(1),'#aaa',10)],
+};
+
+// Wires
+function makeWire(id,pts,color,thick){
+  const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
+  const m=new THREE.Mesh(new THREE.TubeGeometry(curve,30,thick||0.04,8),new THREE.MeshPhongMaterial({color}));
+  m.visible=false;scene.add(m);return{mesh:m,id};
+}
+const Y=bbH+0.1,RY=bbH+0.08;
+const wires={
+  bh_vcc:makeWire('bh_vcc',[[cx(3),Y,rz(2)],[cx(3),Y+0.3,rz(2)],[cx(3),Y+0.3,-2.5],[cx(3),RY,-2.5]],0xff4444),
+  bh_gnd:makeWire('bh_gnd',[[cx(4),Y,rz(2)],[cx(4),Y+0.2,-2.2],[cx(4),RY,-2.2]],0x222222),
+  bh_addr:makeWire('bh_addr',[[cx(7),Y,rz(2)],[cx(7),Y+0.15,-2.2],[cx(7),RY,-2.2]],0x222222),
+  mq_gnd:makeWire('mq_gnd',[[cx(10),Y,rz(2)],[cx(10),Y+0.2,-2.2],[cx(10),RY,-2.2]],0x222222),
+  buz_gnd:makeWire('buz_gnd',[[cx(15),Y,rz(2)],[cx(15),Y+0.15,-2.2],[cx(15),RY,-2.2]],0x222222),
+  v_vcc:makeWire('v_vcc',[[cx(17),Y,rz(2)],[cx(17),Y+0.3,-2.5],[cx(17),RY,-2.5]],0xff4444),
+  v_gnd:makeWire('v_gnd',[[cx(19),Y,rz(2)],[cx(19),Y+0.15,-2.2],[cx(19),RY,-2.2]],0x222222),
+  led_gnd:makeWire('led_gnd',[[cx(22),Y,rz(2)],[cx(22),Y+0.15,-2.2],[cx(22),RY,-2.2]],0x222222),
+  btn_gnd:makeWire('btn_gnd',[[cx(24),Y,rz(6)],[cx(24),Y+0.15,rz(8)],[cx(24),RY,2.2]],0x222222),
+};
+// Pi wires (long, with height arc)
+const PY=0.5,AH=2;
+const piWires={
+  pi_3v3:makeWire('pi_3v3',[...piArc(1,cx(1),-2.5)],0xff4444,0.05),
+  pi_gnd:makeWire('pi_gnd',[...piArc(6,cx(2),-2.2)],0x222222,0.05),
+  pi_sda:makeWire('pi_sda',[...piArc(3,cx(6),rz(2))],0x4444ff,0.05),
+  pi_scl:makeWire('pi_scl',[...piArc(5,cx(5),rz(2))],0xffff00,0.05),
+  pi_gpio4:makeWire('pi_gpio4',[...piArc(7,cx(18),rz(2))],0x44ff44,0.05),
+  pi_5v:makeWire('pi_5v',[...piArc(4,cx(9),rz(2))],0xff6666,0.05),
+  pi_gpio17:makeWire('pi_gpio17',[...piArc(11,cx(11),rz(2))],0xeeeeee,0.05),
+  pi_gpio18:makeWire('pi_gpio18',[...piArc(12,cx(14),rz(2))],0xff8800,0.05),
+  pi_gpio27:makeWire('pi_gpio27',[...piArc(13,cx(24),rz(3))],0xaa44ff,0.05),
+  pi_gpio22:makeWire('pi_gpio22',[...piArc(15,cx(22),rz(2))],0x999999,0.05),
+};
+function piArc(pin,destX,destZ){
+  const p=piPinPos[pin];if(!p)return[[0,0,0],[0,1,0]];
+  return[[p.x,PY,p.z],[p.x,AH,p.z],[(p.x+destX)/2,AH+0.5,(p.z+destZ)/2],[destX,AH,destZ],[destX,Y,destZ]];
+}
+
+// Steps definition
+const steps=[
+  {t:"Place BH1750 (light sensor)",d:"Push 5 pins into row a, columns 3-7<br>Pins: VCC, GND, SCL, SDA, ADDR",show:['bh1750'],pins:['bh1750']},
+  {t:"Place MQ-135 (air quality)",d:"Push 4 pins into row a, columns 9-12<br>Pins: VCC, GND, DOUT, AOUT",show:['mq135','mq_cyl'],pins:['mq135']},
+  {t:"Place Buzzer (TMB12A12)",d:"Push 2 legs into row a, columns 14-15<br>Long leg (+) in a14, short leg (-) in a15",show:['buzzer'],pins:['buzzer']},
+  {t:"Place V182 (temperature)",d:"Push 3 pins into row a, columns 17-19<br>Pins: (+), OUT, (-)",show:['v182'],pins:['v182']},
+  {t:"Place LED",d:"Push legs into row a, columns 21-22<br>LONG leg (+) in a21, SHORT leg (-) in a22",show:['led_body']},
+  {t:"Place 220Ω Resistor",d:"Push into c21 and c23<br>Connects LED to Pi wire later",show:['resistor']},
+  {t:"Place SOS Button",d:"Push across center gap at column 24<br>Legs in e24 and f24",show:['button'],btn:true},
+  {t:"Wire: BH1750 VCC → (+) rail",d:"Short RED wire: c3 → (+) rail<br>Powers the light sensor",w:['bh_vcc']},
+  {t:"Wire: BH1750 GND → (-) rail",d:"Short BLACK wire: c4 → (-) rail",w:['bh_gnd']},
+  {t:"Wire: BH1750 ADDR → (-) rail",d:"Short BLACK wire: c7 → (-) rail<br>Sets I2C address",w:['bh_addr']},
+  {t:"Wire: MQ-135 GND → (-) rail",d:"Short BLACK wire: c10 → (-) rail",w:['mq_gnd']},
+  {t:"Wire: Buzzer (-) → (-) rail",d:"Short BLACK wire: c15 → (-) rail",w:['buz_gnd']},
+  {t:"Wire: V182 (+) → (+) rail",d:"Short RED wire: c17 → (+) rail<br>Powers the temp sensor",w:['v_vcc']},
+  {t:"Wire: V182 (-) → (-) rail",d:"Short BLACK wire: c19 → (-) rail",w:['v_gnd']},
+  {t:"Wire: LED (-) → (-) rail",d:"Short BLACK wire: c22 → (-) rail",w:['led_gnd']},
+  {t:"Wire: Button → (-) rail",d:"Short BLACK wire: g24 → (-) rail",w:['btn_gnd']},
+  {t:"Pi → (+) rail & (-) rail",d:"🔴 RED: Pi Pin 1 (3.3V) → (+) rail<br>⚫ BLACK: Pi Pin 6 (GND) → (-) rail",pw:['pi_3v3','pi_gnd']},
+  {t:"Pi → BH1750 (SDA + SCL)",d:"🔵 BLUE: Pi Pin 3 (SDA) → c6<br>🟡 YELLOW: Pi Pin 5 (SCL) → c5",pw:['pi_sda','pi_scl']},
+  {t:"Pi → All remaining sensors",d:"🟢 Pin 7 → c18 (V182 OUT)<br>🔴 Pin 4 (5V!) → c9 (MQ VCC)<br>⚪ Pin 11 → c11 (MQ DOUT)<br>🟠 Pin 12 → c14 (Buzzer+)<br>🟣 Pin 13 → d24 (SOS Button)<br>⬜ Pin 15 → c23 (Resistor→LED)<br><br>⚠️ MQ-135 MUST use 5V (Pin 4)!",pw:['pi_gpio4','pi_5v','pi_gpio17','pi_gpio18','pi_gpio27','pi_gpio22']},
+];
+
+const shown={comps:new Set(),wires:new Set(),piWires:new Set()};
+
+function updateStep(){
+  // Show all components up to current step
+  steps.slice(0,step+1).forEach(s=>{
+    (s.show||[]).forEach(id=>{
+      shown.comps.add(id);
+      if(comps[id]){comps[id].mesh.visible=true;comps[id].label.visible=true;}
+    });
+    (s.pins||[]).forEach(id=>{(pinLabels[id]||[]).forEach(l=>l.visible=true)});
+    if(s.btn)btnCap.visible=true;
+    (s.w||[]).forEach(id=>{shown.wires.add(id);if(wires[id])wires[id].mesh.visible=true;});
+    (s.pw||[]).forEach(id=>{shown.piWires.add(id);if(piWires[id])piWires[id].mesh.visible=true;});
+  });
+  // Hide future items
+  steps.slice(step+1).forEach(s=>{
+    (s.show||[]).forEach(id=>{if(!shown.comps.has(id)&&comps[id]){comps[id].mesh.visible=false;comps[id].label.visible=false;}});
+    (s.w||[]).forEach(id=>{if(!shown.wires.has(id)&&wires[id])wires[id].mesh.visible=false;});
+    (s.pw||[]).forEach(id=>{if(!shown.piWires.has(id)&&piWires[id])piWires[id].mesh.visible=false;});
+  });
+  const s=steps[step]||{t:'All Done! 🎉',d:'Your circuit is complete. Plug in USB-C power!'};
+  document.getElementById('stepInfo').innerHTML=`<b>Step ${step+1}/${steps.length}</b> — ${s.t}`;
+  document.getElementById('stepDesc').innerHTML=s.d;
+}
+
+function rebuildVisibility(){
+  // Reset all
+  Object.values(comps).forEach(c=>{c.mesh.visible=false;c.label.visible=false});
+  Object.values(wires).forEach(w=>w.mesh.visible=false);
+  Object.values(piWires).forEach(w=>w.mesh.visible=false);
+  Object.values(pinLabels).forEach(arr=>arr.forEach(l=>l.visible=false));
+  btnCap.visible=false;
+  shown.comps.clear();shown.wires.clear();shown.piWires.clear();
+  updateStep();
+}
+
+function next(){if(step<steps.length-1){step++;rebuildVisibility()}}
+function prev(){if(step>0){step--;rebuildVisibility()}}
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()});
+
+rebuildVisibility();
+(function animate(){requestAnimationFrame(animate);ctrl.update();renderer.render(scene,camera)})();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>

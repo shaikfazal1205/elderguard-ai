@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<title>ElderGuard — Step-by-Step Wiring</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',sans-serif;background:#0d1117;color:#fff;min-height:100vh}
+.top{background:linear-gradient(135deg,#1a1a3e,#0d2137);padding:15px;text-align:center}
+.top h1{font-size:20px;color:#00d4ff}
+.top p{font-size:12px;color:#888;margin-top:4px}
+.nav{display:flex;justify-content:center;gap:10px;padding:10px;background:#161b22}
+.nav button{padding:8px 20px;border:none;border-radius:6px;font-size:14px;cursor:pointer;font-weight:bold}
+#prevBtn{background:#30363d;color:#fff}
+#nextBtn{background:#238636;color:#fff}
+#stepLabel{color:#ffd700;font-size:16px;padding:8px;font-weight:bold}
+.main{display:flex;gap:0;height:calc(100vh - 110px)}
+.board-area{flex:1;overflow:auto;padding:15px;background:#0d1117}
+.info-area{width:320px;background:#161b22;padding:15px;overflow-y:auto;border-left:1px solid #30363d}
+.info-area h3{color:#00d4ff;margin-bottom:10px;font-size:15px}
+.info-area .desc{font-size:13px;line-height:1.6;color:#c9d1d9}
+.info-area .warn{background:rgba(255,152,0,0.15);border:1px solid #f0883e;padding:8px;border-radius:6px;margin:8px 0;font-size:12px;color:#f0883e}
+/* Breadboard SVG area */
+svg{display:block;margin:0 auto}
+.hole{fill:#bbb;stroke:#999;stroke-width:0.3}
+.hole.used{stroke:#00d4ff;stroke-width:1}
+.comp-label{font-size:3.5px;fill:#ffd700;font-weight:bold;text-anchor:middle}
+.pin-label{font-size:2.5px;fill:#aaa;text-anchor:middle}
+.wire{fill:none;stroke-width:1;stroke-linecap:round;opacity:0}
+.wire.visible{opacity:1}
+.short-wire{fill:none;stroke-width:0.6;stroke-linecap:round;opacity:0}
+.short-wire.visible{opacity:1}
+.comp-rect{opacity:0}
+.comp-rect.visible{opacity:1}
+.pi-pin{fill:#333;stroke:#666;stroke-width:0.3}
+.pi-pin.used{fill:#ffd700;stroke:#ff0}
+.pi-label{font-size:2.5px;fill:#4c4;text-anchor:end}
+.pi-label-r{font-size:2.5px;fill:#4c4;text-anchor:start}
+.step-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin:0 2px;cursor:pointer}
+.dots{text-align:center;padding:5px}
+</style></head><body>
+<div class="top"><h1>🔌 ElderGuard AI — Interactive Wiring Guide</h1>
+<p>Click NEXT to add one wire at a time. Match it on your real breadboard!</p></div>
+<div class="nav">
+<button id="prevBtn" onclick="prev()">← Previous</button>
+<span id="stepLabel">Step 0 / 19</span>
+<button id="nextBtn" onclick="next()">Next →</button>
+</div>
+<div class="main">
+<div class="board-area" id="boardArea"></div>
+<div class="info-area">
+<h3 id="stepTitle">Ready to Start</h3>
+<div class="desc" id="stepDesc">Click <b>Next →</b> to begin wiring step by step.<br><br>Each step adds ONE wire or component. Match it exactly on your breadboard before clicking Next.</div>
+</div>
+</div>
+<script>
+const W=200,H=120;
+const steps=[
+{t:"Place BH1750 on breadboard",d:"Push BH1750 pins into holes:<br><b>a3=VCC, a4=GND, a5=SCL, a6=SDA, a7=ADDR</b><br><br>5 pins going left to right in row 'a', columns 3-7.",comps:["bh1750"]},
+{t:"Place MQ-135 on breadboard",d:"Push MQ-135 pins into holes:<br><b>a9=VCC, a10=GND, a11=DOUT, a12=AOUT</b><br><br>4 pins in row 'a', columns 9-12.",comps:["bh1750","mq135"]},
+{t:"Place Buzzer on breadboard",d:"Push buzzer legs into:<br><b>a14=(+) long leg, a15=(-) short leg</b><br><br>Long leg goes in column 14.",comps:["bh1750","mq135","buzzer"]},
+{t:"Place V182 on breadboard",d:"Push V182 pins into:<br><b>a17=(+), a18=OUT, a19=(-)</b><br><br>3 pins in row 'a', columns 17-19.",comps:["bh1750","mq135","buzzer","v182"]},
+{t:"Place LED on breadboard",d:"Push LED legs into:<br><b>a21=long leg (+), a22=short leg (-)</b><br><br>Remember: LONG leg = positive!",comps:["bh1750","mq135","buzzer","v182","led"]},
+{t:"Place 220Ω resistor",d:"Push resistor legs into:<br><b>c21 and c23</b><br><br>This connects to the LED's long leg row. Pi wire will go to c23 later.",comps:["bh1750","mq135","buzzer","v182","led","resistor"]},
+{t:"Place SOS Button across gap",d:"Push button legs into:<br><b>e24 and f24</b><br><br>Button goes ACROSS the center gap!",comps:["bh1750","mq135","buzzer","v182","led","resistor","button"]},
+{t:"Wire: BH1750 VCC → (+) rail",d:"<b>Short RED wire</b><br>From: <b>c3</b> (BH1750 VCC row)<br>To: <b>(+) red power rail</b><br><br>This gives 3.3V power to BH1750.",wires:["bh_vcc"],w:"Use a short red jumper wire"},
+{t:"Wire: BH1750 GND → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>c4</b> (BH1750 GND row)<br>To: <b>(-) blue ground rail</b>",wires:["bh_vcc","bh_gnd"]},
+{t:"Wire: BH1750 ADDR → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>c7</b> (BH1750 ADDR row)<br>To: <b>(-) blue ground rail</b><br><br>This sets I2C address to 0x23.",wires:["bh_vcc","bh_gnd","bh_addr"]},
+{t:"Wire: MQ-135 GND → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>c10</b> (MQ-135 GND row)<br>To: <b>(-) blue ground rail</b>",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd"]},
+{t:"Wire: Buzzer (-) → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>c15</b> (Buzzer - row)<br>To: <b>(-) blue ground rail</b>",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd"]},
+{t:"Wire: V182 (+) → (+) rail",d:"<b>Short RED wire</b><br>From: <b>c17</b> (V182 + row)<br>To: <b>(+) red power rail</b><br><br>Powers the V182 with 3.3V.",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd","v_vcc"]},
+{t:"Wire: V182 (-) → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>c19</b> (V182 - row)<br>To: <b>(-) blue ground rail</b>",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd","v_vcc","v_gnd"]},
+{t:"Wire: LED (-) → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>c22</b> (LED short leg row)<br>To: <b>(-) blue ground rail</b>",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd","v_vcc","v_gnd","led_gnd"]},
+{t:"Wire: Button → (-) rail",d:"<b>Short BLACK wire</b><br>From: <b>g24</b> (Button other leg)<br>To: <b>(-) rail on bottom side</b>",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd","v_vcc","v_gnd","led_gnd","btn_gnd"]},
+{t:"Pi Wire: Pin 1 (3.3V) → (+) rail",d:"<b>Long RED wire</b><br>From: <b>Raspberry Pi Pin 1 (3.3V)</b><br>To: <b>(+) red power rail</b><br><br>This powers the entire (+) rail!",wires:["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd","v_vcc","v_gnd","led_gnd","btn_gnd"],pi:["pi_3v3"]},
+{t:"Pi Wire: Pin 6 (GND) → (-) rail",d:"<b>Long BLACK wire</b><br>From: <b>Raspberry Pi Pin 6 (GND)</b><br>To: <b>(-) blue ground rail</b><br><br>This grounds the entire (-) rail!",pi:["pi_3v3","pi_gnd"]},
+{t:"Pi Wires: SDA, SCL, GPIO4, 5V, GPIO17, GPIO18, GPIO27, GPIO22",d:"<b>Remaining 8 Pi wires:</b><br>🔵 Pin 3 (SDA) → c6 (BH1750 SDA)<br>🟡 Pin 5 (SCL) → c5 (BH1750 SCL)<br>🟢 Pin 7 (GPIO4) → c18 (V182 OUT)<br>🔴 Pin 4 (5V) → c9 (MQ-135 VCC) ⚠️<br>⚪ Pin 11 (GPIO17) → c11 (MQ-135 DOUT)<br>🟠 Pin 12 (GPIO18) → c14 (Buzzer +)<br>🟣 Pin 13 (GPIO27) → d24 (Button)<br>⬜ Pin 15 (GPIO22) → c23 (Resistor→LED)",pi:["pi_3v3","pi_gnd","pi_sda","pi_scl","pi_gpio4","pi_5v","pi_gpio17","pi_gpio18","pi_gpio27","pi_gpio22"],w:"⚠️ MQ-135 VCC MUST use Pin 4 (5V), not 3.3V!"}
+];
+
+let step=0;
+const svgNS="http://www.w3.org/2000/svg";
+function buildSVG(){
+  const svg=document.createElementNS(svgNS,"svg");
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  svg.setAttribute("width","100%");
+  svg.style.maxWidth="900px";
+  // Breadboard background
+  const bb=rect(10,30,140,50,"#e8dfc8","#aa9",0.5);svg.appendChild(bb);
+  // (+) rail
+  const pr=rect(10,31,140,3,"#fdd","#f44",0.3);svg.appendChild(pr);
+  text(8,33,"(+)","#f44",svgNS,svg,"2.5px","end");
+  // (-) rail
+  const nr=rect(10,35,140,3,"#ddf","#44f",0.3);svg.appendChild(nr);
+  text(8,37,"(-)","#44f",svgNS,svg,"2.5px","end");
+  // Row labels (letters)
+  const rows="abcde";const rows2="fghij";
+  for(let i=0;i<5;i++){
+    text(11,42+i*4,rows[i],"#665",svgNS,svg,"2.5px","middle");
+    text(11,64+i*4,rows2[i],"#665",svgNS,svg,"2.5px","middle");
+  }
+  // Center gap
+  const gap=rect(10,59,140,3,"#d0c8a0","#ba8",0.3);svg.appendChild(gap);
+  // Column numbers & holes
+  for(let c=1;c<=30;c++){
+    const x=14+c*4;
+    text(x,40,c,"#887",svgNS,svg,"2px","middle");
+    for(let r=0;r<5;r++){
+      const hole=circ(x,42+r*4,0.8,"hole",svgNS);svg.appendChild(hole);
+      hole.id=`h_${rows[r]}${c}`;
+    }
+    for(let r=0;r<5;r++){
+      const hole=circ(x,64+r*4,0.8,"hole",svgNS);svg.appendChild(hole);
+      hole.id=`h_${rows2[r]}${c}`;
+    }
+    // Rail holes
+    const rh1=circ(x,32.5,0.6,"hole",svgNS);svg.appendChild(rh1);
+    const rh2=circ(x,36.5,0.6,"hole",svgNS);svg.appendChild(rh2);
+  }
+  // Bottom rails
+  const pr2=rect(10,80,140,3,"#fdd","#f44",0.3);svg.appendChild(pr2);
+  const nr2=rect(10,84,140,3,"#ddf","#44f",0.3);svg.appendChild(nr2);
+
+  // Pi representation
+  const pi=rect(5,2,60,22,"#1b6b1b","#4a4",0.5);svg.appendChild(pi);
+  text(35,8,"RASPBERRY PI 5","#8f8",svgNS,svg,"4px","middle");
+  // Pi pins
+  const piPinData=[
+    {n:1,l:"3.3V",x:12,row:1,clr:"#f44"},{n:3,l:"SDA",x:16,row:1,clr:"#44f"},
+    {n:5,l:"SCL",x:20,row:1,clr:"#ff0"},{n:7,l:"GPIO4",x:24,row:1,clr:"#4f4"},
+    {n:9,l:"—",x:28,row:1,clr:"#555"},{n:11,l:"GPIO17",x:32,row:1,clr:"#eee"},
+    {n:13,l:"GPIO27",x:36,row:1,clr:"#a4f"},{n:15,l:"GPIO22",x:40,row:1,clr:"#999"},
+    {n:2,l:"—",x:12,row:2,clr:"#555"},{n:4,l:"5V",x:16,row:2,clr:"#f44"},
+    {n:6,l:"GND",x:20,row:2,clr:"#333"},{n:8,l:"—",x:24,row:2,clr:"#555"},
+    {n:10,l:"—",x:28,row:2,clr:"#555"},{n:12,l:"GPIO18",x:32,row:2,clr:"#f80"},
+    {n:14,l:"—",x:36,row:2,clr:"#555"},{n:16,l:"—",x:40,row:2,clr:"#555"}
+  ];
+  piPinData.forEach(p=>{
+    const y=p.row===1?15:19;
+    const c=circ(p.x,y,1,"pi-pin"+(p.clr!=="#555"?" used":""),svgNS);
+    if(p.clr!=="#555")c.style.fill=p.clr;
+    svg.appendChild(c);
+    const ly=p.row===1?13:22;
+    text(p.x,ly,`${p.n}:${p.l}`,p.clr,svgNS,svg,"1.8px","middle");
+  });
+
+  // Components (hidden until step reveals them)
+  addComp(svg,"bh1750",14+3*4,14+7*4,41,46,"#2255cc","BH1750",["a3:VCC","a4:GND","a5:SCL","a6:SDA","a7:ADDR"]);
+  addComp(svg,"mq135",14+9*4,14+12*4,41,48,"#cc5522","MQ-135",["a9:VCC","a10:GND","a11:DOUT","a12:AOUT"]);
+  addComp(svg,"buzzer",14+14*4,14+15*4,41,46,"#333","BUZZER",["a14:(+)","a15:(-)"]);
+  addComp(svg,"v182",14+17*4,14+19*4,41,46,"#228822","V182",["a17:(+)","a18:OUT","a19:(-)"]);
+  addComp(svg,"led",14+21*4,14+22*4,41,46,"#cc2222","LED",["a21:(+)long","a22:(-)short"]);
+  addComp(svg,"resistor",14+21*4,14+23*4,49,51,"#ddaa55","220Ω",[]);
+  addComp(svg,"button",14+24*4,14+24*4,57,66,"#552255","SOS BTN",["e24","f24"]);
+
+  // Short wires on breadboard
+  addShortWire(svg,"bh_vcc",14+3*4,50,14+3*4,32.5,"#f44");
+  addShortWire(svg,"bh_gnd",14+4*4,50,14+4*4,36.5,"#333");
+  addShortWire(svg,"bh_addr",14+7*4,50,14+7*4,36.5,"#333");
+  addShortWire(svg,"mq_gnd",14+10*4,50,14+10*4,36.5,"#333");
+  addShortWire(svg,"buz_gnd",14+15*4,50,14+15*4,36.5,"#333");
+  addShortWire(svg,"v_vcc",14+17*4,50,14+17*4,32.5,"#f44");
+  addShortWire(svg,"v_gnd",14+19*4,50,14+19*4,36.5,"#333");
+  addShortWire(svg,"led_gnd",14+22*4,50,14+22*4,36.5,"#333");
+  addShortWire(svg,"btn_gnd",14+24*4,68,14+24*4,84,"#333");
+
+  // Pi long wires
+  addPiWire(svg,"pi_3v3",12,19,14+1*4,32.5,"#f44");
+  addPiWire(svg,"pi_gnd",20,19,14+2*4,36.5,"#333");
+  addPiWire(svg,"pi_sda",16,15,14+6*4,50,"#44f");
+  addPiWire(svg,"pi_scl",20,15,14+5*4,50,"#ff0");
+  addPiWire(svg,"pi_gpio4",24,15,14+18*4,50,"#4f4");
+  addPiWire(svg,"pi_5v",16,19,14+9*4,50,"#f66");
+  addPiWire(svg,"pi_gpio17",32,15,14+11*4,50,"#eee");
+  addPiWire(svg,"pi_gpio18",32,19,14+14*4,50,"#f80");
+  addPiWire(svg,"pi_gpio27",36,15,14+24*4,54,"#a4f");
+  addPiWire(svg,"pi_gpio22",40,15,14+23*4,50,"#999");
+
+  document.getElementById("boardArea").innerHTML="";
+  document.getElementById("boardArea").appendChild(svg);
+}
+function rect(x,y,w,h,fill,stroke,sw){
+  const r=document.createElementNS(svgNS,"rect");
+  r.setAttribute("x",x);r.setAttribute("y",y);r.setAttribute("width",w);r.setAttribute("height",h);
+  r.setAttribute("fill",fill);r.setAttribute("stroke",stroke);r.setAttribute("stroke-width",sw);
+  r.setAttribute("rx",1);return r;
+}
+function circ(x,y,r,cls,ns){
+  const c=document.createElementNS(ns,"circle");
+  c.setAttribute("cx",x);c.setAttribute("cy",y);c.setAttribute("r",r);c.setAttribute("class",cls);return c;
+}
+function text(x,y,t,fill,ns,parent,size="3px",anchor="middle"){
+  const el=document.createElementNS(ns,"text");
+  el.setAttribute("x",x);el.setAttribute("y",y);el.setAttribute("fill",fill);
+  el.setAttribute("font-size",size);el.setAttribute("text-anchor",anchor);
+  el.setAttribute("font-family","Segoe UI,sans-serif");el.textContent=t;parent.appendChild(el);
+}
+function addComp(svg,id,x1,x2,y1,y2,color,name,pins){
+  const g=document.createElementNS(svgNS,"g");g.setAttribute("class","comp-rect");g.id="comp_"+id;
+  const r=rect(x1-1,y1-1,x2-x1+2,y2-y1+2,color,"#fff",0.3);r.setAttribute("opacity",0.7);g.appendChild(r);
+  const t=document.createElementNS(svgNS,"text");
+  t.setAttribute("x",(x1+x2)/2);t.setAttribute("y",y1-2);t.setAttribute("fill","#ffd700");
+  t.setAttribute("font-size","3px");t.setAttribute("text-anchor","middle");
+  t.setAttribute("font-weight","bold");t.textContent=name;g.appendChild(t);
+  pins.forEach((p,i)=>{
+    const pt=document.createElementNS(svgNS,"text");
+    pt.setAttribute("x",x1+i*(x2-x1)/Math.max(pins.length-1,1));pt.setAttribute("y",y2+3);
+    pt.setAttribute("fill","#aaa");pt.setAttribute("font-size","2px");pt.setAttribute("text-anchor","middle");
+    pt.textContent=p;g.appendChild(pt);
+  });
+  svg.appendChild(g);
+}
+function addShortWire(svg,id,x1,y1,x2,y2,color){
+  const l=document.createElementNS(svgNS,"line");
+  l.setAttribute("x1",x1);l.setAttribute("y1",y1);l.setAttribute("x2",x2);l.setAttribute("y2",y2);
+  l.setAttribute("stroke",color);l.setAttribute("class","short-wire");l.id="sw_"+id;
+  l.setAttribute("stroke-width",0.8);svg.appendChild(l);
+}
+function addPiWire(svg,id,x1,y1,x2,y2,color){
+  const p=document.createElementNS(svgNS,"path");
+  const my=27;
+  p.setAttribute("d",`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`);
+  p.setAttribute("stroke",color);p.setAttribute("class","wire");p.id="pw_"+id;
+  p.setAttribute("stroke-width",1);svg.appendChild(p);
+}
+
+function updateStep(){
+  const s=steps[step]||{};
+  document.getElementById("stepLabel").textContent=`Step ${step} / ${steps.length}`;
+  document.getElementById("stepTitle").textContent=s.t||"Done!";
+  document.getElementById("stepDesc").innerHTML=(s.d||"All wiring complete! 🎉")+(s.w?`<div class="warn">⚠️ ${s.w}</div>`:"");
+  // Show components up to this step
+  const allComps=["bh1750","mq135","buzzer","v182","led","resistor","button"];
+  allComps.forEach(c=>{
+    const el=document.getElementById("comp_"+c);
+    if(el){
+      const show=steps.slice(0,step+1).some(st=>(st.comps||[]).includes(c));
+      el.classList.toggle("visible",show);
+    }
+  });
+  // Show wires up to this step
+  const allShort=["bh_vcc","bh_gnd","bh_addr","mq_gnd","buz_gnd","v_vcc","v_gnd","led_gnd","btn_gnd"];
+  allShort.forEach(w=>{
+    const el=document.getElementById("sw_"+w);
+    if(el){
+      const show=steps.slice(0,step+1).some(st=>(st.wires||[]).includes(w));
+      el.classList.toggle("visible",show);
+    }
+  });
+  const allPi=["pi_3v3","pi_gnd","pi_sda","pi_scl","pi_gpio4","pi_5v","pi_gpio17","pi_gpio18","pi_gpio27","pi_gpio22"];
+  allPi.forEach(w=>{
+    const el=document.getElementById("pw_"+w);
+    if(el){
+      const show=steps.slice(0,step+1).some(st=>(st.pi||[]).includes(w));
+      el.classList.toggle("visible",show);
+    }
+  });
+}
+function next(){if(step<steps.length-1){step++;updateStep()}}
+function prev(){if(step>0){step--;updateStep()}}
+document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")next();if(e.key==="ArrowLeft")prev()});
+buildSVG();updateStep();
+</script></body></html>
